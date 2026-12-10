@@ -1,0 +1,5 @@
+# Optional production-grade face embeddings.
+# dlib's face recognition model is distributed under the Boost Software License
+# (commercially usable). DOWNLOAD THE WEIGHTS YOURSELF and set DLIB_MODEL_PATH.
+# See docs/MODEL_LICENSING.md before enabling in production.
+dlib>=19.24
