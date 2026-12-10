@@ -60,3 +60,27 @@ test("camera permission failure is reported clearly", async ({ page }) => {
   await page.getByRole("button", { name: "Use camera" }).click();
   await expect(page.getByText(/Camera permission was denied/)).toBeVisible();
 });
+
+test("invalid OAuth state has clear recovery and retry", async ({ page }) => {
+  await page.route("**/api/v1/**", async (route) => {
+    if (route.request().url().includes("/auth/status")) return route.fulfill({ json: { connected: false, configured: true } });
+    if (route.request().url().includes("/csrf")) return route.fulfill({ json: { csrf_token: "test" } });
+    return route.fulfill({ json: {} });
+  });
+  await page.goto("/dashboard?error=invalid_oauth_state");
+  await expect(page.getByText("Your Google authorization session expired. Please start again.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Retry" })).toHaveAttribute("href", "/api/v1/auth/google/start");
+});
+
+test("offers easy setup and advanced Google Cloud guide", async ({ page }) => {
+  await page.route("**/api/v1/**", async (route) => {
+    if (route.request().url().includes("/auth/status")) return route.fulfill({ json: { connected: false, configured: true } });
+    if (route.request().url().includes("/csrf")) return route.fulfill({ json: { csrf_token: "test" } });
+    return route.fulfill({ json: {} });
+  });
+  await page.goto("/dashboard");
+  await expect(page.getByRole("link", { name: /Connect with Google/ })).toHaveAttribute("href", "/api/v1/auth/google/start");
+  await page.getByRole("button", { name: /Use your own Google Cloud credentials/ }).click();
+  await expect(page.getByText(/Google Cloud setup/)).toBeVisible();
+  await expect(page.getByRole("button", { name: /Validate credentials/ })).toBeDisabled();
+});

@@ -2,20 +2,36 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { AlertCircle, ArrowRight, Cloud, Loader2, ShieldCheck } from "lucide-react";
+import { AlertCircle, Cloud, Loader2, ShieldCheck } from "lucide-react";
 import DashboardHeader from "@/components/dashboard/DashboardHeader";
 import StepCard from "@/components/dashboard/StepCard";
 import DrivePanel from "@/components/dashboard/DrivePanel";
 import SelfiePanel from "@/components/dashboard/SelfiePanel";
 import ScanPanel from "@/components/dashboard/ScanPanel";
 import ResultsGallery from "@/components/dashboard/ResultsGallery";
+import GoogleDriveConnectionWizard from "@/components/dashboard/GoogleDriveConnectionWizard";
 import { api } from "@/lib/api";
 import type { AuthStatus, DriveFolder, SelfieResult } from "@/lib/types";
+
+function connectionErrorMessage(error: string) {
+  const messages: Record<string, string> = {
+    invalid_oauth_state: "Your Google authorization session expired. Please start again.",
+    expired_oauth_state: "Your Google authorization session expired. Please start again.",
+    oauth_callback_session_mismatch: "Your Google authorization session expired. Please start again.",
+    redirect_uri_mismatch: "The redirect URL in Google Cloud does not match this application.",
+    invalid_client: "Check your Google OAuth Client ID and Client Secret.",
+    drive_api_disabled: "Enable Google Drive API in your Google Cloud project.",
+    access_denied: "You did not grant the requested Google Drive permissions.",
+    not_configured: "Google OAuth credentials are not configured on the server.",
+  };
+  return messages[error] || `Google connection failed. Please retry. (${error})`;
+}
 
 export default function DashboardPage() {
   const [status, setStatus] = useState<AuthStatus | null>(null);
   const [statusError, setStatusError] = useState("");
   const [notice, setNotice] = useState("");
+  const [canRetry, setCanRetry] = useState(false);
   const [disconnecting, setDisconnecting] = useState(false);
   const [folder, setFolder] = useState<DriveFolder | null>(null);
   const [selfie, setSelfie] = useState<SelfieResult | null>(null);
@@ -33,8 +49,9 @@ export default function DashboardPage() {
   useEffect(() => {
     void refreshStatus();
     const params = new URLSearchParams(window.location.search);
-    if (params.get("connected") === "1") setNotice("Google Drive connected. Choose an album to begin.");
-    if (params.get("error")) setNotice(`Google connection failed: ${params.get("error")}`);
+    if (params.get("connected") === "1") { setNotice("Google Drive connected. Choose an album to begin."); setCanRetry(false); }
+    const error = params.get("error");
+    if (error) { setNotice(connectionErrorMessage(error)); setCanRetry(true); }
   }, [refreshStatus]);
 
   async function disconnect() {
@@ -75,7 +92,8 @@ export default function DashboardPage() {
           <div className={`mb-6 flex items-start gap-2 rounded-xl px-4 py-3 text-xs ${statusError ? "bg-red-50 text-red-700" : "bg-accent-500/10 text-accent-800"}`}>
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
             <span className="flex-1">{statusError || notice}</span>
-            <button type="button" onClick={() => { setNotice(""); setStatusError(""); }} className="font-bold">×</button>
+            {canRetry && !statusError && <a href="/api/v1/auth/google/start" className="font-bold">Retry</a>}
+            <button type="button" onClick={() => { setNotice(""); setStatusError(""); setCanRetry(false); }} className="font-bold">×</button>
           </div>
         )}
 
@@ -96,15 +114,7 @@ export default function DashboardPage() {
                     ? "Google OAuth is configured. You will be asked to authorize access to Google Drive. The app requests only the scopes it needs."
                     : status.message || "Google OAuth credentials are not configured on the server. Add them to the backend .env file to enable connection."}
                 </p>
-                {status.configured ? (
-                  <a href="/api/v1/auth/google/start" className="btn-accent mt-7">
-                    Connect Google Drive <ArrowRight className="h-4 w-4" />
-                  </a>
-                ) : (
-                  <div className="mt-7 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800">
-                    Set GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and GOOGLE_REDIRECT_URI in the backend environment. See docs/GOOGLE_OAUTH_SETUP.md.
-                  </div>
-                )}
+                <GoogleDriveConnectionWizard configured={status.configured} />
                 <p className="mt-4 text-[11px] text-navy-400">
                   Google authorization is separate from any application account. There is no application login.
                 </p>
