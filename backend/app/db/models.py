@@ -1,7 +1,6 @@
 from datetime import datetime, timezone
 
 from sqlalchemy import (
-    BLOB,
     Boolean,
     Column,
     DateTime,
@@ -9,6 +8,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    LargeBinary,
     String,
     Text,
 )
@@ -69,7 +69,7 @@ class ReferenceImage(Base):
     height = Column(Integer, nullable=False, default=0)
     face_detected = Column(Boolean, default=False, nullable=False)
     quality_json = Column(Text, nullable=False, default="{}")
-    embedding = Column(BLOB, nullable=True)
+    embedding = Column(LargeBinary, nullable=True)
     embedding_dim = Column(Integer, nullable=True)
     model_version = Column(String(64), nullable=True)
     created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
