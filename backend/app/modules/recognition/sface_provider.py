@@ -9,6 +9,16 @@ from app.core.config import Settings
 from app.modules.recognition.provider import FaceBox, FaceProvider, ProviderInfo
 
 
+def _model_file(configured: str, bundled_name: str) -> Path:
+    configured_path = Path(configured) if configured else None
+    if configured_path and configured_path.is_file():
+        return configured_path
+    fallback = Path("/app/models") / bundled_name
+    if fallback.is_file():
+        return fallback
+    raise FileNotFoundError("SFace detector or recognition weights were not found.")
+
+
 class SFaceProvider(FaceProvider):
     info = ProviderInfo(
         name="opencv-sface-128d",
@@ -18,12 +28,8 @@ class SFaceProvider(FaceProvider):
     )
 
     def __init__(self, settings: Settings):
-        if not settings.sface_detector_path or not settings.sface_model_path:
-            raise RuntimeError("SFACE_DETECTOR_PATH and SFACE_MODEL_PATH must be configured.")
-        detector_path = Path(settings.sface_detector_path)
-        model_path = Path(settings.sface_model_path)
-        if not detector_path.is_file() or not model_path.is_file():
-            raise FileNotFoundError("SFace detector or recognition weights were not found.")
+        detector_path = _model_file(settings.sface_detector_path, "face_detection_yunet_2023mar.onnx")
+        model_path = _model_file(settings.sface_model_path, "face_recognition_sface_2021dec.onnx")
         self._detector = cv2.FaceDetectorYN_create(str(detector_path), "", (320, 320))
         self._recognizer = cv2.FaceRecognizerSF_create(str(model_path), "")
 

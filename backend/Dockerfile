@@ -10,8 +10,10 @@ COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY app ./app
+COPY scripts ./scripts
 COPY pyproject.toml ./
 
+RUN python scripts/download_sface_models.py
 RUN mkdir -p /app/data/tmp && chmod 700 /app/data/tmp
 
 EXPOSE 8000
