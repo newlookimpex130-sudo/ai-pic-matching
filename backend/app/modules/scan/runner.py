@@ -18,11 +18,9 @@ from app.db.models import (
 from app.db.session import SessionLocal
 from app.modules.drive import service as drive_service
 from app.modules.recognition.factory import build_provider
-from app.modules.recognition.service import (
-    bytes_to_embedding,
-    compare_image,
-    load_image,
-)
+from app.modules.recognition.multi_matching import compare_image_multi
+from app.modules.recognition.people import PEOPLE_SCANS, build_people_clusters
+from app.modules.recognition.service import bytes_to_embedding, load_image
 from app.modules.selfie.service import delete_selfie
 
 logger = logging.getLogger(__name__)
@@ -74,6 +72,7 @@ def run_scan(job_id: str, settings: Settings | None = None) -> dict:
         page_token = job.next_page_token
         rate_limit_hits = 0
         fatal = False
+        scan_faces: list[dict] = []
 
         while True:
             db.refresh(job)
@@ -111,7 +110,7 @@ def run_scan(job_id: str, settings: Settings | None = None) -> dict:
                 db.refresh(job)
                 if job.cancelled:
                     break
-                _process_image(db, job, session, cipher, settings, provider, item, embedding)
+                _process_image(db, job, session, cipher, settings, provider, item, embedding, scan_faces)
 
             db.refresh(job)
             page_token = page.get("next_page_token")
@@ -127,6 +126,8 @@ def run_scan(job_id: str, settings: Settings | None = None) -> dict:
         job.percent = 100.0 if job.total_images else 100.0
         job.finished_at = utcnow()
         job.next_page_token = None
+        PEOPLE_SCANS[job.id] = build_people_clusters(scan_faces, settings.match_threshold, job.id)
+        scan_faces.clear()
         if job.cancelled:
             job.state = "cancelled"
             job.message = "Scan cancelled by user."
@@ -167,7 +168,7 @@ def run_scan(job_id: str, settings: Settings | None = None) -> dict:
         db.close()
 
 
-def _process_image(db, job, session, cipher, settings, provider, item: dict, embedding) -> None:
+def _process_image(db, job, session, cipher, settings, provider, item: dict, embedding, scan_faces: list[dict]) -> None:
     image_id = str(item.get("id", ""))
     if not image_id or SAFE_ID.sub("_", image_id) != image_id:
         job.failed_images += 1
@@ -189,7 +190,17 @@ def _process_image(db, job, session, cipher, settings, provider, item: dict, emb
             return
 
         image = load_image(destination)
-        result = compare_image(provider, image, embedding, settings.match_threshold)
+        local_faces: list[dict] = []
+        result = compare_image_multi(
+            provider, image, [embedding], settings.match_threshold, mode="any", face_records=local_faces
+        )
+        name = str(item.get("name", image_id))[:512]
+        for face_index, face_record in enumerate(local_faces):
+            face_record.update(
+                image_id=image_id, name=name, file_path=str(destination), face_index=face_index
+            )
+        scan_faces.extend(local_faces)
+        del image
         job.faces_detected += result["faces_detected"]
         if result["matched"]:
             db.add(
@@ -198,14 +209,14 @@ def _process_image(db, job, session, cipher, settings, provider, item: dict, emb
                     job_id=job.id,
                     session_id=job.session_id,
                     image_id=image_id,
-                    name=str(item.get("name", image_id))[:512],
+                    name=name,
                     confidence=float(result["confidence"]),
                     modified_time=str(item.get("modifiedTime") or "")[:64] or None,
                     file_path=str(destination),
                 )
             )
             job.matching_photos += 1
-        else:
+        elif not local_faces:
             destination.unlink(missing_ok=True)
         job.processed_images += 1
     except Exception:  # noqa: BLE001 - one bad image must not abort the album

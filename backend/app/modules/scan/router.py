@@ -1,12 +1,14 @@
 from pathlib import Path
+from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Query
+from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
 from app.core.deps import get_cipher, get_session_record, require_csrf
 from app.core.errors import NotFoundError, ValidationError
-from app.core.security import TokenCipher, image_access_token, new_token
+from app.core.security import TokenCipher, image_access_token, new_token, verify_image_access_token
 from app.db.models import (
     GoogleToken,
     MatchRecord,
@@ -18,6 +20,7 @@ from app.db.models import (
 )
 from app.db.session import get_db
 from app.modules.drive import service as drive_service
+from app.modules.recognition.people import PEOPLE_SCANS, find_cluster, public_cluster
 from app.modules.results.schemas import MatchOut
 from app.modules.scan import dispatch
 from app.modules.scan.runner import progress_fields
@@ -77,6 +80,51 @@ def start_scan(
     job.task_id = task_id
     db.commit()
     return ScanStartOut(job_id=job.id, mode=mode)
+
+
+@router.get("/{job_id}/people")
+def get_people(
+    job_id: str,
+    db: Session = Depends(get_db),
+    session: SessionRecord = Depends(get_session_record),
+) -> dict:
+    _owned_job(db, job_id, session)
+    clusters = PEOPLE_SCANS.get(job_id, [])
+    output = []
+    for cluster in clusters:
+        item = public_cluster(cluster)
+        for member_index, member in enumerate(item["members"]):
+            match_id = f"people_{job_id}_{cluster['id']}_member_{member_index}"
+            token = image_access_token(match_id, session.id, session.image_secret, max_age_seconds=300)
+            member["image_url"] = member["image_url"].split("?")[0] + f"?token={quote(token)}"
+        item["representative_image_url"] = item["members"][0]["image_url"] if item["members"] else ""
+        output.append(item)
+    return {"items": output, "total": len(output)}
+
+
+@router.get("/{job_id}/people/{cluster_id}/member/{member_index}/image")
+def get_people_member_image(
+    job_id: str,
+    cluster_id: str,
+    member_index: int,
+    token: str = "",
+    db: Session = Depends(get_db),
+    session: SessionRecord = Depends(get_session_record),
+) -> FileResponse:
+    _owned_job(db, job_id, session)
+    cluster = find_cluster(job_id, cluster_id)
+    match_id = f"people_{job_id}_{cluster_id}_member_{member_index}"
+    if (
+        cluster is None
+        or member_index < 0
+        or member_index >= len(cluster["members"])
+        or not verify_image_access_token(token, match_id, session.id, session.image_secret, max_age_seconds=300)
+    ):
+        raise NotFoundError("Person image is unavailable or its access link has expired.")
+    source = Path(cluster["members"][member_index].get("_file_path", ""))
+    if not source.is_file():
+        raise NotFoundError("Person image is unavailable.")
+    return FileResponse(source, headers={"Cache-Control": "private, no-store, max-age=0"})
 
 
 @router.get("/{job_id}", response_model=ProgressOut)

@@ -56,8 +56,9 @@ def compare_image_multi(
     reference_embeddings: list[np.ndarray],
     threshold: float,
     mode: Mode = "all",
+    face_records: list[dict] | None = None,
 ) -> dict:
-    """Match 1-5 references; ALL needs distinct matching faces for every unique person."""
+    """Match references; optionally collect temporary per-face records without mutation."""
     if mode not in ("all", "any"):
         raise ValueError("mode must be 'all' or 'any'")
     if len(reference_embeddings) > 5:
@@ -98,13 +99,24 @@ def compare_image_multi(
         return result
 
     face_vectors = []
+    embedded_faces = []
     for face in faces:
         raw = np.asarray(provider.embed(image_bgr, face), dtype=np.float32).flatten()
         if raw.size and np.isfinite(raw).all() and np.linalg.norm(raw):
             face_vectors.append(_unit(raw))
+            embedded_faces.append(face)
 
     if not face_vectors:
         return result
+    if face_records is not None:
+        face_records.extend(
+            {
+                "embedding": vector.copy(),
+                "x": face.x, "y": face.y, "w": face.w, "h": face.h,
+                "detection_score": face.detection_score,
+            }
+            for face, vector in zip(embedded_faces, face_vectors, strict=True)
+        )
     scores = [
         [float(np.clip(provider.similarity(entry["vector"], face), -1.0, 1.0)) for face in face_vectors]
         for entry in unique

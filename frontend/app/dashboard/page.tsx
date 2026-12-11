@@ -9,6 +9,7 @@ import DrivePanel from "@/components/dashboard/DrivePanel";
 import SelfiePanel from "@/components/dashboard/SelfiePanel";
 import ScanPanel from "@/components/dashboard/ScanPanel";
 import ResultsGallery from "@/components/dashboard/ResultsGallery";
+import PeopleCollectionsPanel from "@/components/dashboard/PeopleCollectionsPanel";
 import GoogleDriveConnectionWizard from "@/components/dashboard/GoogleDriveConnectionWizard";
 import { api } from "@/lib/api";
 import type { AuthStatus, DriveFolder, SelfieResult } from "@/lib/types";
@@ -155,6 +156,7 @@ export default function DashboardPage() {
               {jobId && (
                 <div className="mt-6 border-t border-navy-100 pt-6">
                   <ResultsGallery jobId={jobId} />
+                  <PeopleCollectionsPanel jobId={jobId} />
                 </div>
               )}
             </StepCard>

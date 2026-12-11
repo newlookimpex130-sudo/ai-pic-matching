@@ -4,6 +4,7 @@ import type {
   DriveImage,
   Match,
   Paginated,
+  PeopleCluster,
   ScanProgress,
   SelfieResult,
 } from "./types";
@@ -94,6 +95,8 @@ export const api = {
   scan: (jobId: string) => apiFetch<ScanProgress>(`/scan/${encodeURIComponent(jobId)}`),
   cancelScan: (jobId: string) => apiFetch<{ job_id: string; state: string }>(`/scan/${encodeURIComponent(jobId)}/cancel`, { method: "POST" }),
   retryScan: (jobId: string) => apiFetch<{ job_id: string; state: string }>(`/scan/${encodeURIComponent(jobId)}/retry`, { method: "POST" }),
+
+  people: (jobId: string) => apiFetch<{ items: PeopleCluster[]; total: number }>(`/scan/${encodeURIComponent(jobId)}/people`),
 
   results: (jobId: string, params: { limit?: number; offset?: number; dateFrom?: string; dateTo?: string } = {}) => {
     const q = new URLSearchParams();

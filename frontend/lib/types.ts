@@ -30,6 +30,25 @@ export type SelfieResult = {
   preview_url: string;
 };
 
+export type PeopleMember = {
+  image_id: string;
+  name: string;
+  face_index: number;
+  x: number; y: number; w: number; h: number;
+  image_url: string;
+};
+
+export type PeopleCluster = {
+  id: string;
+  name: string | null;
+  title: string;
+  photo_count: number;
+  member_count: number;
+  representative_image_url: string;
+  representative: { image_id: string; name: string; face_index: number; x: number; y: number; w: number; h: number; image_url?: string };
+  members: PeopleMember[];
+};
+
 export type ScanState =
   | "pending"
   | "discovering"
