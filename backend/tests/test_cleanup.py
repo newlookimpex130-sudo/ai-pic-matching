@@ -80,3 +80,30 @@ def test_cleanup_verifies_file_and_record_deletion(tmp_path):
         assert db.query(ScanJob).count() == 0
     finally:
         db.close()
+
+
+def test_expired_session_cleans_people_data(tmp_path):
+    from app.modules.recognition import people
+
+    source = tmp_path / "session-person.img"
+    source.write_bytes(b"temporary")
+    db = SessionLocal()
+    session = SessionRecord(
+        id="expired-people-session", csrf_token="c", image_secret="s",
+        expires_at=utcnow() - timedelta(minutes=1),
+    )
+    job = ScanJob(
+        id="expired-people-job", session_id=session.id, folder_id="f",
+        state="completed", finished_at=utcnow(), expires_at=utcnow() + timedelta(hours=1),
+    )
+    db.add_all([session, job]); db.commit(); db.close()
+    people.PEOPLE_SCANS[job.id] = [{"id": "person_001", "members": []}]
+    people.UNDO_SCANS[job.id] = [[]]
+    people.PEOPLE_FILES[job.id] = {str(source)}
+
+    db = SessionLocal(); cleanup_expired(db, settings); db.close()
+
+    assert not source.exists()
+    assert job.id not in people.PEOPLE_SCANS
+    assert job.id not in people.UNDO_SCANS
+    assert job.id not in people.PEOPLE_FILES

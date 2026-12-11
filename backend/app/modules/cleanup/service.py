@@ -106,6 +106,9 @@ def cleanup_expired(db: Session, settings: Settings) -> dict:
 
     sessions = db.query(SessionRecord).filter(SessionRecord.expires_at <= now).all()
     for session in sessions:
+        session_scan_jobs = db.query(ScanJob).filter(ScanJob.session_id == session.id).all()
+        for session_job in session_scan_jobs:
+            cleanup_people(session_job.id)
         db.delete(session)
         stats["sessions"] += 1
 
