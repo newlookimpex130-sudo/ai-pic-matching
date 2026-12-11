@@ -3,6 +3,7 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import FileResponse
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
@@ -20,7 +21,18 @@ from app.db.models import (
 )
 from app.db.session import get_db
 from app.modules.drive import service as drive_service
-from app.modules.recognition.people import PEOPLE_SCANS, find_cluster, public_cluster
+from app.modules.recognition.people import (
+    PEOPLE_SCANS,
+    assign_member,
+    find_cluster,
+    merge_clusters,
+    public_cluster,
+    remove_cluster,
+    remove_member,
+    rename_cluster,
+    split_cluster,
+    undo_correction,
+)
 from app.modules.results.schemas import MatchOut
 from app.modules.scan import dispatch
 from app.modules.scan.runner import progress_fields
@@ -80,6 +92,101 @@ def start_scan(
     job.task_id = task_id
     db.commit()
     return ScanStartOut(job_id=job.id, mode=mode)
+
+
+class PeopleRenameIn(BaseModel):
+    name: str = ""
+
+
+class PeopleMergeIn(BaseModel):
+    target_id: str
+
+
+class PeopleSplitIn(BaseModel):
+    member_indices: list[int]
+
+
+class PeopleAssignIn(BaseModel):
+    target_id: str
+
+
+def _people_change(operation, *args) -> dict:  # noqa: ANN001
+    try:
+        result = operation(*args)
+    except ValueError as exc:
+        raise ValidationError(str(exc)) from exc
+    return {"ok": True, "result": result}
+
+
+@router.post("/{job_id}/people/undo")
+def undo_people_correction(
+    job_id: str, db: Session = Depends(get_db), session: SessionRecord = Depends(require_csrf)
+) -> dict:
+    _owned_job(db, job_id, session)
+    return {"ok": undo_correction(job_id)}
+
+
+@router.post("/{job_id}/people/{cluster_id}/rename")
+def rename_people_cluster(
+    job_id: str, cluster_id: str, payload: PeopleRenameIn,
+    db: Session = Depends(get_db), session: SessionRecord = Depends(require_csrf),
+) -> dict:
+    _owned_job(db, job_id, session)
+    return _people_change(rename_cluster, job_id, cluster_id, payload.name)
+
+
+@router.post("/{job_id}/people/{cluster_id}/merge")
+def merge_people_clusters(
+    job_id: str, cluster_id: str, payload: PeopleMergeIn,
+    db: Session = Depends(get_db), session: SessionRecord = Depends(require_csrf),
+) -> dict:
+    _owned_job(db, job_id, session)
+    return _people_change(merge_clusters, job_id, cluster_id, payload.target_id)
+
+
+@router.post("/{job_id}/people/{cluster_id}/split")
+def split_people_cluster(
+    job_id: str, cluster_id: str, payload: PeopleSplitIn,
+    db: Session = Depends(get_db), session: SessionRecord = Depends(require_csrf),
+) -> dict:
+    _owned_job(db, job_id, session)
+    return _people_change(split_cluster, job_id, cluster_id, payload.member_indices)
+
+
+@router.post("/{job_id}/people/{cluster_id}/member/{member_index}/remove")
+def remove_people_member(
+    job_id: str, cluster_id: str, member_index: int,
+    db: Session = Depends(get_db), session: SessionRecord = Depends(require_csrf),
+) -> dict:
+    _owned_job(db, job_id, session)
+    return _people_change(remove_member, job_id, cluster_id, member_index)
+
+
+@router.post("/{job_id}/people/{cluster_id}/member/{member_index}/exclude")
+def exclude_people_member(
+    job_id: str, cluster_id: str, member_index: int,
+    db: Session = Depends(get_db), session: SessionRecord = Depends(require_csrf),
+) -> dict:
+    _owned_job(db, job_id, session)
+    return _people_change(remove_member, job_id, cluster_id, member_index, True)
+
+
+@router.post("/{job_id}/people/{cluster_id}/member/{member_index}/assign")
+def assign_people_member(
+    job_id: str, cluster_id: str, member_index: int, payload: PeopleAssignIn,
+    db: Session = Depends(get_db), session: SessionRecord = Depends(require_csrf),
+) -> dict:
+    _owned_job(db, job_id, session)
+    return _people_change(assign_member, job_id, cluster_id, member_index, payload.target_id)
+
+
+@router.post("/{job_id}/people/{cluster_id}/remove")
+def remove_people_cluster(
+    job_id: str, cluster_id: str,
+    db: Session = Depends(get_db), session: SessionRecord = Depends(require_csrf),
+) -> dict:
+    _owned_job(db, job_id, session)
+    return _people_change(remove_cluster, job_id, cluster_id)
 
 
 @router.get("/{job_id}/people")

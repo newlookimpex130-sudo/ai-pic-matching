@@ -97,6 +97,21 @@ export const api = {
   retryScan: (jobId: string) => apiFetch<{ job_id: string; state: string }>(`/scan/${encodeURIComponent(jobId)}/retry`, { method: "POST" }),
 
   people: (jobId: string) => apiFetch<{ items: PeopleCluster[]; total: number }>(`/scan/${encodeURIComponent(jobId)}/people`),
+  renamePerson: (jobId: string, clusterId: string, name: string) =>
+    apiFetch(`/scan/${encodeURIComponent(jobId)}/people/${encodeURIComponent(clusterId)}/rename`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name }) }),
+  mergePerson: (jobId: string, clusterId: string, targetId: string) =>
+    apiFetch(`/scan/${encodeURIComponent(jobId)}/people/${encodeURIComponent(clusterId)}/merge`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ target_id: targetId }) }),
+  splitPerson: (jobId: string, clusterId: string, memberIndices: number[]) =>
+    apiFetch(`/scan/${encodeURIComponent(jobId)}/people/${encodeURIComponent(clusterId)}/split`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ member_indices: memberIndices }) }),
+  removePersonMember: (jobId: string, clusterId: string, memberIndex: number) =>
+    apiFetch(`/scan/${encodeURIComponent(jobId)}/people/${encodeURIComponent(clusterId)}/member/${memberIndex}/remove`, { method: "POST" }),
+  excludePersonMember: (jobId: string, clusterId: string, memberIndex: number) =>
+    apiFetch(`/scan/${encodeURIComponent(jobId)}/people/${encodeURIComponent(clusterId)}/member/${memberIndex}/exclude`, { method: "POST" }),
+  assignPersonMember: (jobId: string, clusterId: string, memberIndex: number, targetId: string) =>
+    apiFetch(`/scan/${encodeURIComponent(jobId)}/people/${encodeURIComponent(clusterId)}/member/${memberIndex}/assign`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ target_id: targetId }) }),
+  removePersonCluster: (jobId: string, clusterId: string) =>
+    apiFetch(`/scan/${encodeURIComponent(jobId)}/people/${encodeURIComponent(clusterId)}/remove`, { method: "POST" }),
+  undoPeopleCorrection: (jobId: string) => apiFetch(`/scan/${encodeURIComponent(jobId)}/people/undo`, { method: "POST" }),
 
   results: (jobId: string, params: { limit?: number; offset?: number; dateFrom?: string; dateTo?: string } = {}) => {
     const q = new URLSearchParams();
