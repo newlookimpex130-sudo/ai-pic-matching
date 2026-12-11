@@ -37,6 +37,7 @@ export default function ScanPanel({
   const poll = useCallback(async (id: string) => {
     try {
       const p = await api.scan(id);
+      setError("");
       setProgress(p);
       if (!ACTIVE.includes(p.state) && completedRef.current !== id) {
         completedRef.current = id;
