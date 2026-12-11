@@ -34,6 +34,23 @@ def test_empty_faces_make_no_people():
     assert build_people_clusters([], threshold=0.363, job_id="job") == []
 
 
+def test_cleanup_removes_clusters_undo_and_only_temporary_source(tmp_path):
+    from app.modules.recognition import people
+
+    source = tmp_path / "person-source.img"
+    source.write_bytes(b"temporary")
+    people.PEOPLE_SCANS["cleanup-job"] = [{"id": "person_001", "members": []}]
+    people.UNDO_SCANS["cleanup-job"] = [[]]
+    people.PEOPLE_FILES["cleanup-job"] = {str(source)}
+
+    people.cleanup_people("cleanup-job")
+
+    assert not source.exists()
+    assert "cleanup-job" not in people.PEOPLE_SCANS
+    assert "cleanup-job" not in people.UNDO_SCANS
+    assert "cleanup-job" not in people.PEOPLE_FILES
+
+
 def test_session_corrections_merge_split_rename_assign_remove_and_undo():
     from app.modules.recognition import people
 

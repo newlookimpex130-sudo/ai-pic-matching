@@ -6,6 +6,7 @@ from app.modules.recognition.clustering import cluster_embeddings
 
 PEOPLE_SCANS: dict[str, list[dict]] = {}
 UNDO_SCANS: dict[str, list[list[dict]]] = {}
+PEOPLE_FILES: dict[str, set[str]] = {}
 
 
 def _get_cluster(job_id: str, cluster_id: str) -> dict:
@@ -176,3 +177,8 @@ def find_cluster(job_id: str, cluster_id: str) -> dict | None:
 def cleanup_people(job_id: str) -> None:
     PEOPLE_SCANS.pop(job_id, None)
     UNDO_SCANS.pop(job_id, None)
+    from pathlib import Path
+
+    source_files = PEOPLE_FILES.pop(job_id, set())
+    for source in source_files:
+        Path(source).unlink(missing_ok=True)

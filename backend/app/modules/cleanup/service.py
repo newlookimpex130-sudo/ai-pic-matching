@@ -6,6 +6,7 @@ from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
+from app.modules.recognition.people import cleanup_people
 from app.db.models import (
     MatchRecord,
     OAuthState,
@@ -93,6 +94,7 @@ def cleanup_expired(db: Session, settings: Settings) -> dict:
             stats["match_records"] += 1
         db.query(ProcessedImage).filter(ProcessedImage.job_id == job.id).delete()
         db.delete(job)
+        cleanup_people(job.id)
         stats["scan_jobs"] += 1
 
     states = db.query(OAuthState).filter(

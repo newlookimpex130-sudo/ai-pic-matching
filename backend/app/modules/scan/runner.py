@@ -19,7 +19,7 @@ from app.db.session import SessionLocal
 from app.modules.drive import service as drive_service
 from app.modules.recognition.factory import build_provider
 from app.modules.recognition.multi_matching import compare_image_multi
-from app.modules.recognition.people import PEOPLE_SCANS, build_people_clusters
+from app.modules.recognition.people import PEOPLE_FILES, PEOPLE_SCANS, build_people_clusters
 from app.modules.recognition.service import bytes_to_embedding, load_image
 from app.modules.selfie.service import delete_selfie
 
@@ -199,6 +199,8 @@ def _process_image(db, job, session, cipher, settings, provider, item: dict, emb
             face_record.update(
                 image_id=image_id, name=name, file_path=str(destination), face_index=face_index
             )
+        if local_faces:
+            PEOPLE_FILES.setdefault(job.id, set()).add(str(destination))
         scan_faces.extend(local_faces)
         del image
         job.faces_detected += result["faces_detected"]
