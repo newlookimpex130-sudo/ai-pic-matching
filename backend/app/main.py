@@ -38,10 +38,18 @@ async def lifespan(app: FastAPI):
     db = SessionLocal()
     try:
         cleanup_expired(db, settings)
-    except Exception:  # noqa: BLE001
-        logger.warning("startup_cleanup_failed")
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("startup_cleanup_failed", extra={"error": type(exc).__name__})
     finally:
         db.close()
+    try:
+        from app.modules.scan.dispatch import recover_interrupted_scans
+
+        recovered = recover_interrupted_scans(settings)
+        if recovered:
+            logger.info("interrupted_scans_recovered", extra={"count": recovered})
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("scan_recovery_failed", extra={"error": type(exc).__name__})
     yield
     logger.info("app_stopped")
 
