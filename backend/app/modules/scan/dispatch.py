@@ -4,6 +4,7 @@ import threading
 from app.core.config import Settings
 
 logger = logging.getLogger(__name__)
+_LOCAL_SCAN_LOCK = threading.Lock()
 
 
 def _celery_worker_available(scan_album) -> bool:  # noqa: ANN001
@@ -33,7 +34,8 @@ def dispatch_scan(job_id: str, settings: Settings) -> tuple[str | None, str]:
 def _run_in_thread(job_id: str, settings: Settings) -> None:
     from app.modules.scan.runner import run_scan
 
-    run_scan(job_id, settings)
+    with _LOCAL_SCAN_LOCK:
+        run_scan(job_id, settings)
 
 
 def recover_interrupted_scans(settings: Settings) -> int:

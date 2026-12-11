@@ -58,6 +58,10 @@ def cleanup_expired(db: Session, settings: Settings) -> dict:
             stats["embeddings_cleared"] += 1
         ref.embedding = None
         ref.deleted_at = now
+        # PostgreSQL enforces FKs; scans remain reviewable without temporary reference.
+        db.query(ScanJob).filter(ScanJob.selfie_id == ref.id).update(
+            {"selfie_id": None}, synchronize_session=False
+        )
         db.delete(ref)
         stats["reference_images"] += 1
 

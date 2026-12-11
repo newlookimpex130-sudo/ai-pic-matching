@@ -9,15 +9,18 @@ from app.modules.recognition.multi_matching import compare_image_multi
 from app.modules.recognition.provider import FaceBox, FaceProvider
 
 
-def load_image(path: Path, max_pixels: int = 40_000_000) -> np.ndarray:
+def load_image(path: Path, max_pixels: int = 4_000_000) -> np.ndarray:
     try:
         with Image.open(path) as img:
             img = ImageOps.exif_transpose(img)  # normalise orientation
-            img = img.convert("RGB")
             if img.width * img.height > max_pixels:
                 scale = (max_pixels / (img.width * img.height)) ** 0.5
-                img = img.resize((int(img.width * scale), int(img.height * scale)), Image.Resampling.LANCZOS)
-            rgb = np.asarray(img)
+                img = img.resize(
+                    (max(1, int(img.width * scale)), max(1, int(img.height * scale))),
+                    Image.Resampling.LANCZOS,
+                )
+            img = img.convert("RGB")
+            rgb = np.asarray(img).copy()
     except (UnidentifiedImageError, OSError, ValueError) as exc:
         if getattr(exc, "args", None) and "decoder plugin" in str(exc).lower():
             raise ValidationError("HEIC/HEIF decoding is not available on this server.") from exc
