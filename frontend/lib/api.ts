@@ -27,22 +27,32 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
   if (!["GET", "HEAD", "OPTIONS"].includes(method)) {
     headers.set("X-CSRF-Token", await ensureCsrf());
   }
-  const res = await fetch(`${API_BASE}${path}`, {
-    ...init,
-    method,
-    headers,
-    credentials: "include",
-    cache: "no-store",
-  });
+  const readOnly = method === "GET" || method === "HEAD" || method === "OPTIONS";
+  let res: Response;
+  let attempt = 0;
+  while (true) {
+    res = await fetch(`${API_BASE}${path}`, {
+      ...init,
+      method,
+      headers,
+      credentials: "include",
+      cache: "no-store",
+    });
+    attempt += 1;
+    if (!readOnly || ![502, 503, 504].includes(res.status) || attempt >= 3) break;
+    await new Promise((resolve) => window.setTimeout(resolve, attempt * 500));
+  }
   if (!res.ok) {
-    let detail = `Request failed (${res.status})`;
+    const safeRoute = path.split("?")[0].split("#")[0];
+    const requestContext = `Request failed (${res.status}) ${method} ${safeRoute}`;
+    let serverDetail = "";
     try {
       const body = await res.json();
-      if (body?.detail) detail = typeof body.detail === "string" ? body.detail : JSON.stringify(body.detail);
+      if (body?.detail) serverDetail = typeof body.detail === "string" ? body.detail : JSON.stringify(body.detail);
     } catch {
       /* non-JSON error */
     }
-    throw new Error(detail);
+    throw new Error(serverDetail ? `${requestContext}: ${serverDetail}` : requestContext);
   }
   if (res.status === 204) return undefined as T;
   return (await res.json()) as T;
